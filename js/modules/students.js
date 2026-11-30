@@ -382,3 +382,4 @@ const StudentsModule = (() => {
 
   return { render, fullName };
 })();
+window.StudentsModule = StudentsModule;

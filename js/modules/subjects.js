@@ -238,3 +238,4 @@ const SubjectsModule = (() => {
 
   return { render };
 })();
+window.SubjectsModule = SubjectsModule;

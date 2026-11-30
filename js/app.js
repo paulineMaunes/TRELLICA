@@ -490,13 +490,17 @@ const App = (() => {
     });
     const calHost = container.querySelector('#dash-cal-host') || container.querySelector('.dash-cal-full');
     if (calHost) {
-      if (window.CalendarModule && CalendarModule.renderInto) {
-        CalendarModule.renderInto(calHost).catch((e) => {
-          console.error(e);
-          calHost.innerHTML = '<p class="text-muted">Calendar failed to load. Open Calendar from the menu.</p>';
+      const Cal = window.CalendarModule || (typeof CalendarModule !== 'undefined' ? CalendarModule : null);
+      if (Cal && typeof Cal.renderInto === 'function') {
+        Promise.resolve(Cal.renderInto(calHost)).catch((e) => {
+          console.error('[calendar]', e);
+          calHost.innerHTML = '<p class="text-muted">Calendar failed to load: ' + (e && e.message ? e.message : e) + '</p>';
         });
+      } else if (Cal && typeof Cal.render === 'function') {
+        Promise.resolve(Cal.render(calHost)).catch((e) => console.error(e));
       } else {
-        calHost.innerHTML = '<p class="text-muted">Calendar module not loaded. Hard-refresh the app.</p>';
+        console.warn('[calendar] module missing', { windowHas: !!window.CalendarModule });
+        calHost.innerHTML = '<p class="text-muted">Calendar module not loaded. Hard-refresh (Ctrl+Shift+R) or clear site data.</p>';
       }
     }
     const dateInput = container.querySelector('#dash-ev-date');

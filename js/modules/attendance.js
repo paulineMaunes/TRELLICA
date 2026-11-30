@@ -369,3 +369,4 @@ const AttendanceModule = (() => {
 
   return { render };
 })();
+window.AttendanceModule = AttendanceModule;

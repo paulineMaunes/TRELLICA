@@ -2,6 +2,13 @@
  * Google Calendar–style monthly grid (IndexedDB calendarEvents)
  */
 const CalendarModule = (() => {
+  function escapeHtml(s) {
+    return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+  function escapeAttr(s) {
+    return escapeHtml(s).replace(/'/g, '&#39;');
+  }
+
   const COLORS = [
     { id: 'cobalt', hex: '#2563EB', label: 'Cobalt' },
     { id: 'forest', hex: '#059669', label: 'Forest' },
@@ -287,3 +294,4 @@ const CalendarModule = (() => {
 
   return { render, renderInto, COLORS };
 })();
+window.CalendarModule = CalendarModule;
