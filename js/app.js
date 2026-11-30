@@ -252,6 +252,7 @@ const App = (() => {
   }
 
   async function onLogin() {
+    if (Auth.updateUserChip) Auth.updateUserChip();
     await bootApp();
   }
 
@@ -276,15 +277,28 @@ const App = (() => {
     try { if (Sync.autoSyncIfNeeded) Sync.autoSyncIfNeeded(); } catch (_) {}
 
     // Role-based landing: always dashboard (or student view for students)
-    let role = (user && user.role) || null;
-    if (!role && window.Roles && user?.email) {
-      role = Roles.roleOfSync ? Roles.roleOfSync(user.email) : await Roles.roleOf(user.email);
-      // persist corrected role
-      if (role && user) {
-        user.role = role;
-        try { localStorage.setItem('trellica_user', JSON.stringify(user)); } catch (_) {}
-      }
+    // Role MUST come from the live session email only
+    let role = null;
+    if (user && user.email && window.Roles && Roles.roleOfSync) {
+      role = Roles.roleOfSync(user.email);
+    } else if (user && user.role) {
+      role = user.role;
+    } else if (user && user.email && window.Roles) {
+      role = await Roles.roleOf(user.email);
     }
+    if (user && role) {
+      user.role = role;
+      // re-save through Auth so chip stays in sync
+      try {
+        if (Auth.getUser) {
+          const live = Auth.getUser();
+          if (live && live.email === user.email) {
+            live.role = role;
+          }
+        }
+      } catch (_) {}
+    }
+    console.log('[Trellica boot]', { email: user && user.email, role });
     let start = (role === 'student') ? 'student' : 'dashboard';
     history.replaceState(null, '', '#' + start);
     await navigate(start);

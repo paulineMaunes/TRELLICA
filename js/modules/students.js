@@ -142,6 +142,18 @@ const StudentsModule = (() => {
           <button class="btn-icon modal-close">✕</button>
         </div>
         <div class="modal-body">
+          <div class="stu-photo-editor">
+            <div id="f-photo-preview" class="stu-avatar" style="width:88px;height:88px;font-size:22px;${s.photoDataUrl ? `background-image:url('${String(s.photoDataUrl).replace(/'/g, '')}')` : ''}">${s.photoDataUrl ? '' : escapeHtml(((s.firstName||'?')[0]||'')+((s.lastName||'')[0]||''))}</div>
+            <div class="stu-photo-actions">
+              <label class="btn btn-sm btn-secondary" style="cursor:pointer">Upload photo
+                <input type="file" id="f-photo-file" accept="image/*" hidden>
+              </label>
+              <label class="btn btn-sm btn-secondary" style="cursor:pointer">Take photo
+                <input type="file" id="f-photo-cam" accept="image/*" capture="environment" hidden>
+              </label>
+              <button type="button" class="btn btn-sm btn-secondary" id="f-photo-clear">Remove</button>
+            </div>
+          </div>
           <div class="form-row">
             <div class="form-group"><label>Last Name *</label><input id="f-last" value="${escapeAttr(s.lastName)}" required></div>
             <div class="form-group"><label>First Name *</label><input id="f-first" value="${escapeAttr(s.firstName)}" required></div>
@@ -217,6 +229,7 @@ const StudentsModule = (() => {
     const preview = backdrop.querySelector('#f-photo-preview');
     function setPreview(dataUrl) {
       pendingPhoto = dataUrl || '';
+      if (!preview) return;
       if (dataUrl) {
         preview.style.backgroundImage = `url('${dataUrl.replace(/'/g, '')}')`;
         preview.textContent = '';

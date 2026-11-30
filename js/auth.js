@@ -1,84 +1,91 @@
 /**
- * Google Sign-In — restricted to allowed domains
- * Default: student.laverdad.edu.ph, laverdad.edu.ph
- * Extra domains can be added via settings.allowedDomains
+ * TRELLICA Auth — Google sign-in, domain allow-list, explicit session binding
+ * Session is NEVER restored across full page loads (always land on login).
  */
 const Auth = (() => {
-  const DEFAULT_DOMAINS = ['student.laverdad.edu.ph', 'laverdad.edu.ph'];
-  const STORAGE_KEY = 'beepcheck_user';
+  const STORAGE_KEY = 'trellica_session_v1';
+  const LEGACY_KEYS = ['beepcheck_user', 'trellica_user', 'trellica_session'];
   let user = null;
-  let tokenClient = null;
 
   function getClientId() {
-    return window.BEEPCHECK_GOOGLE_CLIENT_ID || '';
+    return window.BEEPCHECK_GOOGLE_CLIENT_ID || window.TRELLICA_GOOGLE_CLIENT_ID || '';
   }
 
-  async function allowedDomains() {
+  function clearAllSessions() {
+    user = null;
     try {
-      const settings = await BCDB.getAll('settings');
-      const s = settings.find((x) => x.key === 'app') || settings[0];
-      if (s && Array.isArray(s.allowedDomains) && s.allowedDomains.length) {
-        return s.allowedDomains.map((d) => d.toLowerCase());
-      }
+      localStorage.removeItem(STORAGE_KEY);
+      LEGACY_KEYS.forEach((k) => localStorage.removeItem(k));
+      sessionStorage.removeItem('trellica_drive_token');
+      sessionStorage.removeItem('trellica_session_v1');
     } catch (_) {}
-    return DEFAULT_DOMAINS.slice();
-  }
-
-  function domainOf(email) {
-    const i = (email || '').lastIndexOf('@');
-    return i >= 0 ? email.slice(i + 1).toLowerCase() : '';
-  }
-
-  async function isAllowedEmail(email) {
-    if (window.Roles) return Roles.isAllowedEmail(email);
-    const domains = await allowedDomains();
-    const d = domainOf(email);
-    return domains.some((x) => d === x || d.endsWith('.' + x));
-  }
-
-  function loadStored() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return null;
-      return JSON.parse(raw);
-    } catch {
-      return null;
-    }
   }
 
   function saveUser(u) {
     user = u;
-    if (u) localStorage.setItem(STORAGE_KEY, JSON.stringify(u));
-    else localStorage.removeItem(STORAGE_KEY);
+    try {
+      if (u) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(u));
+        // purge legacy so nothing can show the wrong person
+        LEGACY_KEYS.forEach((k) => localStorage.removeItem(k));
+      } else {
+        clearAllSessions();
+      }
+    } catch (_) {}
   }
 
   function currentUser() {
-    return user || loadStored();
+    if (user) return user;
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        user = JSON.parse(raw);
+        return user;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function getUser() {
+    return currentUser();
   }
 
   function showLogin() {
     document.getElementById('login-screen')?.classList.remove('hidden');
     const shell = document.getElementById('app-shell');
-    if (shell) { shell.classList.add('hidden'); shell.style.display = 'none'; }
+    if (shell) {
+      shell.classList.add('hidden');
+      shell.style.display = 'none';
+    }
   }
 
   function showApp() {
     document.getElementById('login-screen')?.classList.add('hidden');
     const shell = document.getElementById('app-shell');
-    if (shell) { shell.classList.remove('hidden'); shell.style.display = 'contents'; }
+    if (shell) {
+      shell.classList.remove('hidden');
+      shell.style.display = 'contents';
+    }
     updateUserChip();
   }
 
   function updateUserChip() {
     const u = currentUser();
     const chip = document.getElementById('user-chip');
-    if (!chip || !u) return;
+    if (!chip) return;
     const img = chip.querySelector('img');
     const strong = chip.querySelector('strong');
     const span = chip.querySelector('.email');
+    if (!u) {
+      if (strong) strong.textContent = '—';
+      if (span) span.textContent = '';
+      if (img) img.style.display = 'none';
+      return;
+    }
     if (img) {
       if (u.picture) {
         img.src = u.picture;
+        img.alt = u.name || u.email || '';
         img.style.display = 'block';
         img.style.width = '28px';
         img.style.height = '28px';
@@ -91,48 +98,96 @@ const Auth = (() => {
     if (strong) strong.textContent = u.name || (u.email ? u.email.split('@')[0] : 'User');
     if (span) {
       span.textContent = u.email || (u.mode === 'offline' ? 'Local only' : '');
-      span.title = u.email || '';
+      span.title = (u.email || '') + (u.role ? ' · ' + u.role : '');
     }
   }
 
   function decodeJwt(token) {
     try {
       const payload = token.split('.')[1];
-      return JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')));
+      const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/'));
+      return JSON.parse(json);
     } catch {
       return null;
     }
   }
 
+  async function resolveRole(email) {
+    const e = String(email || '').toLowerCase().trim();
+    if (window.Roles) {
+      if (Roles.roleOfSync) return Roles.roleOfSync(e);
+      try {
+        return await Roles.roleOf(e);
+      } catch (_) {}
+    }
+    if (e === 'joanepauline.maunes@laverdad.edu.ph') return 'superadmin';
+    if (e === 'maunes.pauline@gmail.com') return 'admin';
+    if (e === 'pauline.maunes@gmail.com') return 'student';
+    if (e.endsWith('@student.laverdad.edu.ph')) return 'student';
+    if (e.endsWith('@laverdad.edu.ph')) return 'instructor';
+    return 'instructor';
+  }
+
+  async function isAllowedEmail(email) {
+    if (window.Roles && Roles.isAllowedEmail) return Roles.isAllowedEmail(email);
+    const e = String(email || '').toLowerCase();
+    const extras = [
+      'joanepauline.maunes@laverdad.edu.ph',
+      'maunes.pauline@gmail.com',
+      'pauline.maunes@gmail.com'
+    ];
+    if (extras.includes(e)) return true;
+    const d = e.split('@')[1] || '';
+    return d === 'laverdad.edu.ph' || d === 'student.laverdad.edu.ph' || d.endsWith('.laverdad.edu.ph');
+  }
+
+  async function finishLogin(session) {
+    // Always overwrite previous session completely
+    clearAllSessions();
+    saveUser(session);
+    console.log('[Trellica auth] signed in as', session.email, 'role=', session.role);
+    showApp();
+    const errEl = document.getElementById('login-error');
+    if (errEl) {
+      errEl.style.color = 'var(--success, #059669)';
+      errEl.textContent = 'Signed in as ' + session.email + ' (' + session.role + ')';
+    }
+    if (window.toast) toast('Signed in as ' + session.email, 'success');
+    if (window.App && App.onLogin) await App.onLogin();
+  }
+
   async function handleCredential(response) {
     const errEl = document.getElementById('login-error');
-    if (errEl) errEl.textContent = '';
+    if (errEl) {
+      errEl.textContent = '';
+      errEl.style.color = '';
+    }
     const payload = decodeJwt(response.credential);
     if (!payload || !payload.email) {
       if (errEl) errEl.textContent = 'Could not read Google account.';
       return;
     }
-    if (!(await isAllowedEmail(payload.email))) {
-      const domains = await allowedDomains();
+    const email = String(payload.email).toLowerCase().trim();
+    if (!(await isAllowedEmail(email))) {
       if (errEl) {
         errEl.textContent =
-          'Only accounts from: ' + domains.join(', ') + '. Your email: ' + payload.email;
+          'Account not allowed: ' + email + '. Use @laverdad.edu.ph / @student.laverdad.edu.ph or a listed test account.';
       }
+      try {
+        if (window.google?.accounts?.id) google.accounts.id.disableAutoSelect();
+      } catch (_) {}
       return;
     }
-    const email = (payload.email || '').toLowerCase();
-    const role = window.Roles ? await Roles.roleOf(email) : 'instructor';
-    saveUser({
+    const role = await resolveRole(email);
+    await finishLogin({
       email,
-      name: payload.name || email,
+      name: payload.name || email.split('@')[0],
       picture: payload.picture || '',
-      sub: payload.sub,
+      sub: payload.sub || ('google-' + email),
       mode: 'google',
-      role: role || 'instructor',
+      role,
       signedInAt: new Date().toISOString()
     });
-    showApp();
-    if (window.App) App.onLogin();
   }
 
   function initGoogleButton() {
@@ -140,24 +195,18 @@ const Auth = (() => {
     const host = document.getElementById('google-btn-host');
     if (!host) return;
 
+    // Always show account chooser helpers
     if (!clientId) {
       host.innerHTML = `
-        <p class="text-muted" style="font-size:13px;margin-bottom:12px;text-align:left">
-          Google Client ID missing. For local testing only, continue as a domain-allowed demo user:
+        <p class="text-muted" style="font-size:13px;margin-bottom:10px;text-align:left">
+          Client ID missing — demo sign-in for testing only:
         </p>
-        <button class="btn btn-primary w-full" id="demo-login">Sign in as instructor@laverdad.edu.ph (demo)</button>
+        <button type="button" class="btn btn-primary w-full" data-demo="joanepauline.maunes@laverdad.edu.ph">Superadmin (laverdad)</button>
+        <button type="button" class="btn btn-secondary w-full" style="margin-top:8px" data-demo="maunes.pauline@gmail.com">Admin (gmail test)</button>
+        <button type="button" class="btn btn-secondary w-full" style="margin-top:8px" data-demo="pauline.maunes@gmail.com">Student (gmail test)</button>
       `;
-      document.getElementById('demo-login')?.addEventListener('click', async () => {
-        saveUser({
-          email: 'instructor@laverdad.edu.ph',
-          name: 'Instructor (Demo)',
-          picture: '',
-          sub: 'demo',
-          mode: 'google',
-          signedInAt: new Date().toISOString()
-        });
-        showApp();
-        if (window.App) App.onLogin();
+      host.querySelectorAll('[data-demo]').forEach((btn) => {
+        btn.addEventListener('click', () => demoLogin(btn.dataset.demo));
       });
       return;
     }
@@ -168,10 +217,16 @@ const Auth = (() => {
       return;
     }
 
+    try {
+      google.accounts.id.disableAutoSelect();
+    } catch (_) {}
+
     google.accounts.id.initialize({
       client_id: clientId,
       callback: handleCredential,
       auto_select: false,
+      cancel_on_tap_outside: true,
+      context: 'signin',
       itp_support: true
     });
     host.innerHTML = '';
@@ -180,38 +235,40 @@ const Auth = (() => {
       size: 'large',
       width: 320,
       text: 'signin_with',
-      shape: 'rectangular'
+      shape: 'rectangular',
+      logo_alignment: 'left'
     });
+    // Explicit "choose account" note
+    const note = document.createElement('p');
+    note.className = 'text-muted';
+    note.style.cssText = 'font-size:12px;margin-top:10px;text-align:center';
+    note.textContent = 'Use “Choose account” if Google opens the wrong profile.';
+    host.appendChild(note);
   }
 
-  function signOut() {
-    saveUser(null);
-    try {
-      if (window.google?.accounts?.id) google.accounts.id.disableAutoSelect();
-    } catch (_) {}
-    showLogin();
-    initGoogleButton();
-  }
-
-  async function bootstrap() {
-    // Always require a fresh sign-in on each visit / page load
-    saveUser(null);
-    user = null;
-    showLogin();
-    initGoogleButton();
-    return false;
-  }
-
-  function forceLogout() {
-    saveUser(null);
-    user = null;
-    try { sessionStorage.removeItem('trellica_drive_token'); } catch (_) {}
-    showLogin();
-    initGoogleButton();
+  async function demoLogin(email) {
+    email = String(email || '').trim().toLowerCase();
+    const errEl = document.getElementById('login-error');
+    if (!email) return false;
+    if (!(await isAllowedEmail(email))) {
+      if (errEl) errEl.textContent = 'Email not allowed: ' + email;
+      return false;
+    }
+    const role = await resolveRole(email);
+    await finishLogin({
+      email,
+      name: email.split('@')[0],
+      picture: '',
+      sub: 'demo-' + email,
+      mode: 'google',
+      role,
+      signedInAt: new Date().toISOString()
+    });
+    return true;
   }
 
   function offlineContinue() {
-    saveUser({
+    finishLogin({
       email: '',
       name: 'Offline user',
       picture: '',
@@ -220,69 +277,62 @@ const Auth = (() => {
       role: 'instructor',
       signedInAt: new Date().toISOString()
     });
-    showApp();
-    if (window.App) App.onLogin();
+  }
+
+  function signOut() {
+    clearAllSessions();
+    try {
+      if (window.google?.accounts?.id) google.accounts.id.disableAutoSelect();
+    } catch (_) {}
+    showLogin();
+    initGoogleButton();
+  }
+
+  function forceLogout() {
+    clearAllSessions();
+    try {
+      if (window.google?.accounts?.id) google.accounts.id.disableAutoSelect();
+    } catch (_) {}
+    showLogin();
+    initGoogleButton();
   }
 
   function isGoogleUser() {
     const u = currentUser();
     if (!u) return false;
-    if (u.mode === 'offline' || u.sub === 'offline' || !u.email) return false;
-    return String(u.email).includes('@');
+    if (u.mode === 'offline' || u.sub === 'offline') return false;
+    return !!(u.email && String(u.email).includes('@'));
   }
 
-  /** Signed-in (Google or demo domain) — used by Drive panel */
   function isSignedIn() {
-    const u = currentUser();
-    return !!(u && u.email && String(u.email).includes('@') && u.mode !== 'offline' && u.sub !== 'offline');
+    return isGoogleUser();
   }
 
-  // Compatibility aliases used by app.js
-  function getUser() { return currentUser(); }
-  function logout() { signOut(); }
-  async function demoLogin(email) {
-    email = (email || '').trim().toLowerCase();
-    if (!email) return false;
-    const ok = window.Roles ? Roles.isAllowedEmail(email) : DEFAULT_DOMAINS.some((x) => domainOf(email) === x);
-    if (!ok) {
-      const errEl = document.getElementById('login-error');
-      if (errEl) errEl.textContent = 'Email not allowed: ' + email;
-      return false;
-    }
-    const role = window.Roles ? await Roles.roleOf(email) : 'instructor';
-    saveUser({
-      email,
-      name: email.split('@')[0],
-      picture: '',
-      sub: 'demo-' + email,
-      mode: 'google',
-      role: role || 'instructor',
-      signedInAt: new Date().toISOString()
-    });
-    showApp();
-    if (window.App) App.onLogin();
-    return true;
+  function getRole() {
+    const u = currentUser();
+    return (u && u.role) || null;
   }
 
   return {
-    bootstrap,
+    bootstrap: forceLogout,
     currentUser,
     getUser,
     signOut,
-    logout,
+    logout: signOut,
     initGoogleButton,
     offlineContinue,
     isGoogleUser,
     isSignedIn,
     forceLogout,
     demoLogin,
-    allowedDomains,
+    allowedDomains: async () => ['student.laverdad.edu.ph', 'laverdad.edu.ph'],
     isAllowedEmail,
-    DEFAULT_DOMAINS,
-    getRole() {
-      const u = currentUser();
-      return (u && u.role) || null;
+    DEFAULT_DOMAINS: ['student.laverdad.edu.ph', 'laverdad.edu.ph'],
+    getRole,
+    get CLIENT_ID() {
+      return getClientId();
     },
-    get CLIENT_ID() { return getClientId(); }
+    updateUserChip
   };
 })();
+window.Auth = Auth;
