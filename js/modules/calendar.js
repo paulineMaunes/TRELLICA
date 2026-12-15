@@ -185,17 +185,17 @@ const CalendarModule = (() => {
 
   function buildGrid(host) {
     const first = new Date(viewYear, viewMonth, 1);
-    const start = new Date(first);
-    start.setDate(1 - first.getDay()); // Sunday start
-    const today = ymd(new Date());
+    const startPad = first.getDay(); // 0=Sun
+    const start = new Date(viewYear, viewMonth, 1 - startPad);
+    const todayStr = ymd(new Date());
+    const dow = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+    // Exactly 6 weeks × 7 days = 42 cells, each tied to a weekday column
     const cells = [];
     for (let i = 0; i < 42; i++) {
-      const d = new Date(start);
-      d.setDate(start.getDate() + i);
+      const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
       cells.push(d);
     }
-    const weeks = [];
-    for (let w = 0; w < 6; w++) weeks.push(cells.slice(w * 7, w * 7 + 7));
 
     host.innerHTML = `
       <div class="cal-shell">
@@ -208,68 +208,79 @@ const CalendarModule = (() => {
           </div>
           <button type="button" class="btn btn-primary btn-sm" id="cal-add">+ Event</button>
         </div>
-        <div class="cal-dow">
-          ${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((d) => `<div>${d}</div>`).join('')}
-        </div>
-        <div class="cal-grid">
-          ${weeks.map((week) => week.map((d) => {
-            const ds = ymd(d);
-            const inMonth = d.getMonth() === viewMonth;
-            const isToday = ds === today;
-            const list = eventsForDate(ds);
-            const dayNum = d.getDate();
-            const label = (!inMonth && dayNum === 1)
-              ? d.toLocaleString(undefined, { month: 'short' }) + ' ' + dayNum
-              : String(dayNum);
-            return `
-              <div class="cal-cell ${inMonth ? '' : 'muted'} ${isToday ? 'today' : ''}" data-date="${ds}">
-                <div class="cal-daynum ${isToday ? 'badge' : ''}">${escapeHtml(label)}</div>
+        <div class="cal-table" role="grid" aria-label="Monthly calendar">
+          <div class="cal-dow" role="row">
+            ${dow.map((d) => `<div class="cal-dow-cell" role="columnheader">${d}</div>`).join('')}
+          </div>
+          <div class="cal-grid" role="rowgroup">
+            ${cells
+              .map((d, idx) => {
+                const ds = ymd(d);
+                const inMonth = d.getMonth() === viewMonth;
+                const isToday = ds === todayStr;
+                const list = eventsForDate(ds);
+                const wd = dow[idx % 7];
+                return `
+              <div class="cal-cell ${inMonth ? 'in-month' : 'out-month'} ${isToday ? 'today' : ''}"
+                   role="gridcell" data-date="${ds}" data-dow="${wd}" title="${wd}, ${ds}">
+                <div class="cal-cell-head">
+                  <span class="cal-dow-mini">${wd}</span>
+                  <span class="cal-daynum ${isToday ? 'badge' : ''}">${d.getDate()}</span>
+                </div>
                 <div class="cal-events">
-                  ${list.map((ev) => {
-                    const hex = colorHex(ev.color);
-                    if (ev.allDay || !ev.startTime) {
-                      return `<button type="button" class="cal-pill" data-id="${ev.id}" style="background:${hex}">${escapeHtml(ev.title)}</button>`;
-                    }
-                    return `<button type="button" class="cal-timed" data-id="${ev.id}">
-                      <span class="dot" style="background:${hex}"></span>
-                      <span class="t">${escapeHtml(formatTime(ev.startTime))}</span>
-                      <span class="n">${escapeHtml(ev.title)}</span>
-                    </button>`;
-                  }).join('')}
+                  ${list
+                    .slice(0, 3)
+                    .map((ev) => {
+                      const hex = colorHex(ev.color);
+                      const label = ev.allDay || !ev.startTime
+                        ? escapeHtml(ev.title)
+                        : escapeHtml(formatTime(ev.startTime) + ' ' + (ev.title || ''));
+                      return `<button type="button" class="cal-pill" data-id="${ev.id}" style="background:${hex}">${label}</button>`;
+                    })
+                    .join('')}
+                  ${list.length > 3 ? `<span class="cal-more">+${list.length - 3} more</span>` : ''}
                 </div>
               </div>`;
-          }).join('')).join('')}
+              })
+              .join('')}
+          </div>
         </div>
       </div>`;
 
-    host.querySelector('#cal-today').addEventListener('click', () => {
+    host.querySelector('#cal-today')?.addEventListener('click', () => {
       const n = new Date();
       viewYear = n.getFullYear();
       viewMonth = n.getMonth();
-      host._calRerender();
+      buildGrid(host);
     });
-    host.querySelector('#cal-prev').addEventListener('click', () => {
+    host.querySelector('#cal-prev')?.addEventListener('click', () => {
       viewMonth -= 1;
-      if (viewMonth < 0) { viewMonth = 11; viewYear -= 1; }
-      host._calRerender();
+      if (viewMonth < 0) {
+        viewMonth = 11;
+        viewYear -= 1;
+      }
+      buildGrid(host);
     });
-    host.querySelector('#cal-next').addEventListener('click', () => {
+    host.querySelector('#cal-next')?.addEventListener('click', () => {
       viewMonth += 1;
-      if (viewMonth > 11) { viewMonth = 0; viewYear += 1; }
-      host._calRerender();
+      if (viewMonth > 11) {
+        viewMonth = 0;
+        viewYear += 1;
+      }
+      buildGrid(host);
     });
-    host.querySelector('#cal-add').addEventListener('click', () => openCreateModal(host, today));
+    host.querySelector('#cal-add')?.addEventListener('click', () => openCreateModal(host, todayStr, null));
     host.querySelectorAll('.cal-cell').forEach((cell) => {
       cell.addEventListener('click', (e) => {
-        if (e.target.closest('[data-id]')) return;
-        openCreateModal(host, cell.dataset.date);
+        if (e.target.closest('.cal-pill')) return;
+        openCreateModal(host, cell.dataset.date, null);
       });
     });
-    host.querySelectorAll('[data-id]').forEach((btn) => {
+    host.querySelectorAll('.cal-pill').forEach((btn) => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         const ev = eventsCache.find((x) => String(x.id) === String(btn.dataset.id));
-        if (ev) openDetail(host, ev, btn);
+        if (ev) openCreateModal(host, ev.eventDate, ev);
       });
     });
   }

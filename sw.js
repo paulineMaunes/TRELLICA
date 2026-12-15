@@ -1,4 +1,4 @@
-const CACHE = 'trellica-v17';
+const CACHE = 'trellica-v18';
 const ASSETS = [
   './','./index.html','./manifest.json','./css/app.css',
   './js/db.js','./js/roles.js', './js/passcode.js', './js/auth.js','./js/sync.js','./js/version.js', './js/app.js',

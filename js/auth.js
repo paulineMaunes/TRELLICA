@@ -182,26 +182,41 @@ const Auth = (() => {
     });
   }
 
+
   function initGoogleButton() {
     const clientId = getClientId();
     const host = document.getElementById('google-btn-host');
     if (!host) return;
 
-    // Always show account chooser helpers
-    if (!clientId) {
-      host.innerHTML = `
-        <p class="text-muted" style="font-size:13px;margin-bottom:10px;text-align:left">
-          Client ID missing — demo sign-in for testing only:
-        </p>
-        <button type="button" class="btn btn-primary w-full" data-demo="joanepauline.maunes@laverdad.edu.ph">Super Admin</button>
-        <button type="button" class="btn btn-secondary w-full" style="margin-top:8px" data-demo="demo.head@laverdad.edu.ph">Program Head (demo)</button>
-        <button type="button" class="btn btn-secondary w-full" style="margin-top:8px" data-demo="demo.teacher@laverdad.edu.ph">Instructor (demo)</button>
-        <button type="button" class="btn btn-secondary w-full" style="margin-top:8px" data-demo="demo.student@student.laverdad.edu.ph">Student (demo school)</button>
-        <button type="button" class="btn btn-secondary w-full" style="margin-top:8px" data-demo="maunes.pauline@gmail.com">Student test (gmail)</button>
+    function attachDemoButtons(parent) {
+      const wrap = document.createElement('div');
+      wrap.className = 'login-demo-wrap';
+      wrap.style.cssText = 'margin-top:14px;display:flex;flex-direction:column;gap:8px;width:100%;max-width:320px;margin-left:auto;margin-right:auto';
+      wrap.innerHTML = `
+        <p class="text-muted" style="font-size:12px;margin:0;text-align:center">Test / offline accounts</p>
+        <button type="button" class="btn btn-secondary w-full" data-demo="joanepauline.maunes@laverdad.edu.ph">Super Admin (demo)</button>
+        <button type="button" class="btn btn-primary w-full" data-demo="maunes.pauline@gmail.com">Student test — maunes.pauline@gmail.com</button>
+        <button type="button" class="btn btn-secondary w-full" data-demo="demo.student@student.laverdad.edu.ph">Student (school domain demo)</button>
       `;
-      host.querySelectorAll('[data-demo]').forEach((btn) => {
-        btn.addEventListener('click', () => demoLogin(btn.dataset.demo));
+      parent.appendChild(wrap);
+      wrap.querySelectorAll('[data-demo]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const errEl = document.getElementById('login-error');
+          if (errEl) { errEl.textContent = 'Signing in…'; errEl.style.color = ''; }
+          try {
+            const ok = await demoLogin(btn.dataset.demo);
+            if (!ok && errEl) errEl.textContent = 'Login failed for ' + btn.dataset.demo;
+          } catch (e) {
+            console.error(e);
+            if (errEl) errEl.textContent = 'Login error: ' + (e.message || e);
+          }
+        });
       });
+    }
+
+    if (!clientId) {
+      host.innerHTML = '<p class="text-muted" style="font-size:13px;margin-bottom:8px;text-align:center">Google Client ID not set — use a demo account:</p>';
+      attachDemoButtons(host);
       return;
     }
 
@@ -211,9 +226,7 @@ const Auth = (() => {
       return;
     }
 
-    try {
-      google.accounts.id.disableAutoSelect();
-    } catch (_) {}
+    try { google.accounts.id.disableAutoSelect(); } catch (_) {}
 
     google.accounts.id.initialize({
       client_id: clientId,
@@ -224,7 +237,10 @@ const Auth = (() => {
       itp_support: true
     });
     host.innerHTML = '';
-    google.accounts.id.renderButton(host, {
+    const btnBox = document.createElement('div');
+    btnBox.style.cssText = 'display:flex;justify-content:center;width:100%';
+    host.appendChild(btnBox);
+    google.accounts.id.renderButton(btnBox, {
       theme: document.documentElement.getAttribute('data-theme') === 'dark' ? 'filled_black' : 'outline',
       size: 'large',
       width: 320,
@@ -232,12 +248,12 @@ const Auth = (() => {
       shape: 'rectangular',
       logo_alignment: 'left'
     });
-    // Explicit "choose account" note
     const note = document.createElement('p');
     note.className = 'text-muted';
     note.style.cssText = 'font-size:12px;margin-top:10px;text-align:center';
-    note.textContent = 'Use “Choose account” if Google opens the wrong profile.';
+    note.innerHTML = 'Workspace Google button may block personal Gmail. Use <strong>Student test</strong> below to open the student portal.';
     host.appendChild(note);
+    attachDemoButtons(host);
   }
 
   async function demoLogin(email) {
