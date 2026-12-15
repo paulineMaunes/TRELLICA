@@ -1094,3 +1094,23 @@ body.role-student #sidebar .nav-section-label,
 body.role-student #sidebar .nav-group { display: none !important; }
 body.role-student #sidebar .nav-btn[data-route="student"] { display: flex !important; }
 body.role-student #page-title { /* student portal title ok */ }
+
+/* ===== STUDENT SHELL HARD LOCK ===== */
+body.role-student #sidebar .nav > .nav-btn:not([data-route="student"]),
+body.role-student #sidebar .nav .nav-btn:not([data-route="student"]),
+body.role-student #sidebar .nav-section-label,
+body.role-student #sidebar .nav-group {
+  display: none !important;
+  visibility: hidden !important;
+  height: 0 !important;
+  overflow: hidden !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  pointer-events: none !important;
+}
+body.role-student #sidebar .nav-btn[data-route="student"] {
+  display: flex !important;
+  visibility: visible !important;
+  height: auto !important;
+  pointer-events: auto !important;
+}

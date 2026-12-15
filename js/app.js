@@ -127,7 +127,7 @@ const App = (() => {
     todo: { title: 'To-Do', render: (el) => TodoModule.render(el) },
     sync: { title: 'Data & Sync', render: (el) => Sync.renderSyncPanel(el) },
     adminpanel: { title: 'Superadmin Panel', render: renderAdminPanel },
-    student: { title: 'My Dashboard', render: renderStudentView }
+    student: { title: 'Student portal', render: (el) => (window.StudentPortal ? StudentPortal.render(el) : renderStudentView(el)) }
   };
 
   let current = 'dashboard';
@@ -251,8 +251,22 @@ const App = (() => {
       });
     });
     document.querySelectorAll('.nav-btn[data-route]').forEach((btn) => {
-      btn.addEventListener('click', () => navigate(btn.dataset.route));
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        navigate(btn.dataset.route);
+      });
     });
+    // Hard guard: any click to staff nav while student → student portal
+    document.getElementById('sidebar')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.nav-btn[data-route]');
+      if (!btn) return;
+      if (currentRole() === 'student' && btn.dataset.route !== 'student') {
+        e.preventDefault();
+        e.stopPropagation();
+        navigate('student');
+      }
+    }, true);
   }
 
   async function onLogin() {
@@ -309,14 +323,28 @@ const App = (() => {
         }
       } catch (_) {}
     }
+    // Force role from email map (student test account cannot stay as staff)
+    if (user && user.email && window.Roles && Roles.roleOfSync) {
+      const forced = Roles.roleOfSync(String(user.email).toLowerCase());
+      if (forced) {
+        role = forced;
+        user.role = forced;
+        try {
+          const live = Auth.getUser && Auth.getUser();
+          if (live) live.role = forced;
+        } catch (_) {}
+      }
+    }
     console.log('[Trellica boot]', { email: user && user.email, role });
-    let start = (role === 'student') ? 'student' : 'dashboard';
+    applyRoleNav(role);
+    const start = role === 'student' ? 'student' : 'dashboard';
     history.replaceState(null, '', '#' + start);
     await navigate(start);
     window.addEventListener('hashchange', () => {
-      navigate((location.hash || '').replace('#', '') || 'dashboard');
+      const r = currentRole();
+      const fallback = r === 'student' ? 'student' : 'dashboard';
+      navigate((location.hash || '').replace('#', '') || fallback);
     });
-    applyRoleNav(role);
   }
 
   function currentRole() {
@@ -377,13 +405,24 @@ const App = (() => {
   }
 
   async function navigate(route) {
-    if (!routes[route]) route = 'dashboard';
+    const role = currentRole();
+    applyRoleNav(role);
+
+    route = String(route || '').replace(/^#/, '');
+    if (isStudentRole(role)) {
+      // Students ONLY see the student portal — never staff hubs/tools
+      route = 'student';
+    } else if (!routes[route]) {
+      route = 'dashboard';
+    }
+
     current = route;
     try {
       if ((location.hash || '').replace(/^#/, '') !== route) {
         history.replaceState(null, '', '#' + route);
       }
     } catch (_) {}
+
     document.querySelectorAll('.nav-btn[data-route]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.route === route);
     });
@@ -391,7 +430,7 @@ const App = (() => {
       if (g.querySelector(`[data-route="${route}"]`)) g.classList.add('open');
     });
     const titleEl = document.getElementById('page-title');
-    if (titleEl) titleEl.textContent = routes[route].title;
+    if (titleEl) titleEl.textContent = (routes[route] && routes[route].title) || route;
     const content = document.getElementById('content');
     if (!content) return;
     content.innerHTML = '<p class="text-muted">Loading…</p>';
@@ -400,22 +439,22 @@ const App = (() => {
     } catch (err) {
       console.error('Render failed:', route, err);
       content.innerHTML = '<div class="card"><p class="text-muted">Could not load this screen.</p><pre style="font-size:12px;white-space:pre-wrap;color:var(--danger)">' +
-        escapeHtml(String(err && err.message ? err.message : err)) + '</pre><button class="btn btn-secondary" id="retry-nav">Back to Dashboard</button></div>';
-      content.querySelector('#retry-nav')?.addEventListener('click', () => navigate('dashboard'));
+        escapeHtml(String(err && err.message ? err.message : err)) + '</pre><button class="btn btn-secondary" id="retry-nav">Retry</button></div>';
+      content.querySelector('#retry-nav')?.addEventListener('click', () => navigate(isStudentRole(role) ? 'student' : 'dashboard'));
     }
-    
-    // Hub parents stay highlighted for child modules
-    const recordsRoutes = ['students','subjects','enrollment','gradebook','officers','viewgrades','indivgrades','records'];
-    const toolsRoutes = ['recitation','picker','grouper','seating','project','projects','timer','present','peer','qr','tools'];
-    document.querySelectorAll('.nav-btn[data-route="records"]').forEach((b) => {
-      if (recordsRoutes.includes(route)) b.classList.add('active');
-    });
-    document.querySelectorAll('.nav-btn[data-route="tools"]').forEach((b) => {
-      if (toolsRoutes.includes(route)) b.classList.add('active');
-    });
+
+    if (!isStudentRole(role)) {
+      const recordsRoutes = ['students','subjects','enrollment','gradebook','officers','viewgrades','indivgrades','records'];
+      const toolsRoutes = ['recitation','picker','grouper','seating','project','projects','timer','present','peer','qr','tools'];
+      document.querySelectorAll('.nav-btn[data-route="records"]').forEach((b) => {
+        if (recordsRoutes.includes(route)) b.classList.add('active');
+      });
+      document.querySelectorAll('.nav-btn[data-route="tools"]').forEach((b) => {
+        if (toolsRoutes.includes(route)) b.classList.add('active');
+      });
+    }
 
     document.getElementById('sidebar')?.classList.remove('open');
-    // show build version in footer chip if present
     const bv = document.getElementById('build-version');
     if (bv && window.TRELLICA_BUILD) bv.textContent = window.TRELLICA_BUILD.label;
   }
