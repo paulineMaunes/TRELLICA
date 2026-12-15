@@ -319,26 +319,59 @@ const App = (() => {
     applyRoleNav(role);
   }
 
+  function currentRole() {
+    const u = (Auth.getUser && Auth.getUser()) || (Auth.currentUser && Auth.currentUser()) || {};
+    let role = u.role || null;
+    if (u.email && window.Roles && Roles.roleOfSync) {
+      const forced = Roles.roleOfSync(u.email);
+      if (forced) role = forced;
+    }
+    return role;
+  }
+
+  function isStudentRole(role) {
+    return role === 'student';
+  }
+
+  const STAFF_ROUTES = new Set([
+    'dashboard', 'attendance', 'records', 'tools',
+    'students', 'subjects', 'enrollment', 'gradebook', 'officers', 'viewgrades', 'indivgrades',
+    'recitation', 'grouper', 'seating', 'timer', 'present', 'peer', 'project', 'qr',
+    'behavior', 'sticky', 'reminders', 'sync', 'adminpanel', 'calendar', 'todo'
+  ]);
+
   function applyRoleNav(role) {
-    const isStudent = role === 'student';
+    const isStudent = isStudentRole(role);
     document.body.classList.toggle('role-student', isStudent);
-    document.querySelectorAll('.nav-btn[data-route], .nav-group, .nav-parent').forEach((btn) => {
-      const r = btn.dataset?.route;
+    document.body.classList.toggle('role-staff', !isStudent);
+
+    document.querySelectorAll('#sidebar .nav-btn[data-route], #sidebar .nav-group, #sidebar .nav-section-label').forEach((el) => {
       if (isStudent) {
-        // Students only: My Dashboard
-        if (btn.classList.contains('nav-group') || btn.classList.contains('nav-parent')) {
-          btn.style.display = 'none';
+        const r = el.dataset?.route;
+        if (el.classList.contains('nav-section-label') || el.classList.contains('nav-group')) {
+          el.style.display = 'none';
           return;
         }
-        btn.style.display = (r === 'student') ? '' : 'none';
+        // Only Student portal in sidebar
+        if (r === 'student') {
+          el.style.display = '';
+          el.classList.add('active');
+        } else {
+          el.style.display = 'none';
+          el.classList.remove('active');
+        }
       } else {
-        btn.style.display = '';
-        if (r === 'adminpanel') btn.style.display = (role === 'superadmin' || role === 'program_head') ? '' : 'none';
-        if (r === 'student') btn.style.display = 'none';
+        el.style.display = '';
+        const r = el.dataset?.route;
+        if (r === 'student') el.style.display = 'none';
+        if (r === 'adminpanel') {
+          el.style.display = (role === 'superadmin' || role === 'program_head') ? '' : 'none';
+        }
       }
     });
-    // Hide MORE section label etc.
-    document.querySelectorAll('.nav-section-label').forEach((el) => {
+
+    // Hide hub search / staff chrome for students
+    document.querySelectorAll('.staff-only').forEach((el) => {
       el.style.display = isStudent ? 'none' : '';
     });
   }

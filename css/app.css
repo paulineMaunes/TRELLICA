@@ -1087,3 +1087,10 @@ body.role-student .sidebar .nav-btn[data-route="student"] { display: flex !impor
 .user-chip { position: relative; cursor: pointer; }
 #sidebar .nav { flex: 1 1 auto; min-height: 120px; }
 #sidebar.collapsed .nav-btn .icon { display: inline-block; }
+
+/* Student shell — hide all staff navigation */
+body.role-student #sidebar .nav-btn:not([data-route="student"]) { display: none !important; }
+body.role-student #sidebar .nav-section-label,
+body.role-student #sidebar .nav-group { display: none !important; }
+body.role-student #sidebar .nav-btn[data-route="student"] { display: flex !important; }
+body.role-student #page-title { /* student portal title ok */ }

@@ -135,6 +135,10 @@ const Auth = (() => {
   async function finishLogin(session) {
     // Always overwrite previous session completely
     clearAllSessions();
+    if (session && session.email && window.Roles && Roles.roleOfSync) {
+      const forced = Roles.roleOfSync(session.email);
+      if (forced) session.role = forced;
+    }
     saveUser(session);
     console.log('[Trellica auth] signed in as', session.email, 'role=', session.role);
     showApp();

@@ -124,19 +124,23 @@ const Roles = (() => {
   async function roleOf(email) {
     const e = norm(email);
     if (!e) return null;
+    // Hard rules first — cannot be overridden by Firestore or local members
     if (TEST_ACCOUNTS[e]) return TEST_ACCOUNTS[e];
-    if (!isDomainAllowed(e) && !TEST_ACCOUNTS[e]) return null;
-
-    // Hard rule: student domain is always Student
     if (e.endsWith('@student.laverdad.edu.ph')) return ROLE.STUDENT;
-
     if (BUILTIN[e]) return BUILTIN[e];
+    if (!isDomainAllowed(e)) return null;
 
     const fromFb = await firebaseRole(e);
+    // Never promote student-domain or test accounts (already returned)
+    if (fromFb && fromFb !== ROLE.STUDENT) {
+      // staff roles from cloud OK for @laverdad.edu.ph
+      return fromFb;
+    }
     if (fromFb) return fromFb;
 
     try {
       const map = await localMembersMap();
+      if (map[e] && map[e] !== ROLE.STUDENT) return map[e];
       if (map[e]) return map[e];
     } catch (_) {}
 
