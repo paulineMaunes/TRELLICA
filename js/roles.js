@@ -1,60 +1,94 @@
 /**
- * Roles & account allow-list for Trellica
+ * TRELLICA roles — Firebase-backed (with local fallback)
+ * Roles: superadmin | program_head | instructor | student
+ * Domains: @laverdad.edu.ph and @student.laverdad.edu.ph only
+ * All @student.laverdad.edu.ph → student automatically
  */
 const Roles = (() => {
   const SUPERADMIN = 'joanepauline.maunes@laverdad.edu.ph';
+
   const ROLE = {
     SUPERADMIN: 'superadmin',
-    ADMIN: 'admin',
+    PROGRAM_HEAD: 'program_head',
     INSTRUCTOR: 'instructor',
     STUDENT: 'student'
   };
 
-  const EXTRA_ALLOWED = {
-    'joanepauline.maunes@laverdad.edu.ph': ROLE.SUPERADMIN,
-    'maunes.pauline@gmail.com': ROLE.ADMIN,
-    'pauline.maunes@gmail.com': ROLE.STUDENT
+  const ROLE_LABELS = {
+    superadmin: 'Super Admin',
+    program_head: 'Program Head',
+    instructor: 'Instructor',
+    student: 'Student'
   };
 
   const DEFAULT_DOMAINS = ['student.laverdad.edu.ph', 'laverdad.edu.ph'];
+
+  /** Built-in seed roles (only institutional emails) */
+  const BUILTIN = {
+    'joanepauline.maunes@laverdad.edu.ph': ROLE.SUPERADMIN
+  };
 
   function norm(email) {
     return String(email || '').trim().toLowerCase();
   }
 
+  function domainOf(email) {
+    const e = norm(email);
+    const i = e.lastIndexOf('@');
+    return i >= 0 ? e.slice(i + 1) : '';
+  }
+
   function isDomainAllowed(email) {
-    const d = norm(email).split('@')[1] || '';
+    const d = domainOf(email);
     return DEFAULT_DOMAINS.some((x) => d === x || d.endsWith('.' + x));
   }
 
-  function isExtraAllowed(email) {
-    return !!EXTRA_ALLOWED[norm(email)];
-  }
-
+  /** Only institutional domains — no external / Gmail accounts */
   function isAllowedEmail(email) {
     const e = norm(email);
-    if (!e) return false;
-    return isDomainAllowed(e) || isExtraAllowed(e);
+    if (!e || !e.includes('@')) return false;
+    return isDomainAllowed(e);
   }
 
+  function labelOf(role) {
+    return ROLE_LABELS[role] || role || '—';
+  }
+
+  function isStaff(role) {
+    return (
+      role === ROLE.SUPERADMIN ||
+      role === ROLE.PROGRAM_HEAD ||
+      role === ROLE.INSTRUCTOR
+    );
+  }
+
+  function canManageRoles(role) {
+    return role === ROLE.SUPERADMIN || role === ROLE.PROGRAM_HEAD;
+  }
+
+  /**
+   * Default role from email domain (no Firestore yet)
+   * student.* → student; laverdad.edu.ph → instructor unless built-in
+   */
   function roleOfSync(email) {
     const e = norm(email);
     if (!e) return null;
-    if (EXTRA_ALLOWED[e]) return EXTRA_ALLOWED[e];
+    if (!isDomainAllowed(e)) return null;
+    if (BUILTIN[e]) return BUILTIN[e];
     if (e.endsWith('@student.laverdad.edu.ph')) return ROLE.STUDENT;
     if (e.endsWith('@laverdad.edu.ph')) return ROLE.INSTRUCTOR;
     return null;
   }
 
-  async function getMembersMap() {
-    const map = { ...EXTRA_ALLOWED };
+  async function localMembersMap() {
+    const map = { ...BUILTIN };
     try {
       if (window.BCDB && BCDB.getAll) {
         const settings = await BCDB.getAll('settings');
         const s = settings.find((x) => x.key === 'app') || settings[0];
         if (s && Array.isArray(s.members)) {
           s.members.forEach((m) => {
-            if (m.email) map[norm(m.email)] = m.role || ROLE.INSTRUCTOR;
+            if (m.email && m.role) map[norm(m.email)] = m.role;
           });
         }
       }
@@ -63,35 +97,61 @@ const Roles = (() => {
     return map;
   }
 
+  async function firebaseRole(email) {
+    const e = norm(email);
+    if (!e) return null;
+    try {
+      if (window.TrellicaFirebase && TrellicaFirebase.getUserRole) {
+        return await TrellicaFirebase.getUserRole(e);
+      }
+    } catch (err) {
+      console.warn('[Roles] Firebase getUserRole', err);
+    }
+    return null;
+  }
+
+  /**
+   * Resolve role: domain student always student;
+   * else Firebase roles/{email} → local members → domain default
+   */
   async function roleOf(email) {
     const e = norm(email);
     if (!e) return null;
-    // Built-in map first (works before DB is open)
-    if (EXTRA_ALLOWED[e]) return EXTRA_ALLOWED[e];
+    if (!isDomainAllowed(e)) return null;
+
+    // Hard rule: student domain is always Student
+    if (e.endsWith('@student.laverdad.edu.ph')) return ROLE.STUDENT;
+
+    if (BUILTIN[e]) return BUILTIN[e];
+
+    const fromFb = await firebaseRole(e);
+    if (fromFb) return fromFb;
+
     try {
-      const map = await getMembersMap();
+      const map = await localMembersMap();
       if (map[e]) return map[e];
     } catch (_) {}
+
     return roleOfSync(e);
   }
 
-  function isStaff(role) {
-    return role === ROLE.SUPERADMIN || role === ROLE.ADMIN || role === ROLE.INSTRUCTOR;
+  async function getMembersMap() {
+    const map = await localMembersMap();
+    try {
+      if (window.TrellicaFirebase && TrellicaFirebase.listRoles) {
+        const remote = await TrellicaFirebase.listRoles();
+        (remote || []).forEach((r) => {
+          if (r.email && r.role) map[norm(r.email)] = r.role;
+        });
+      }
+    } catch (_) {}
+    map[SUPERADMIN] = ROLE.SUPERADMIN;
+    return map;
   }
 
-  async function addMember(email, role) {
+  async function persistLocalMember(email, role) {
     const e = norm(email);
-    if (!e) throw new Error('Email required');
-    if (!isAllowedEmail(e) && !isDomainAllowed(e)) {
-      if (!isDomainAllowed(e) && !isExtraAllowed(e)) {
-        throw new Error('Email must be @laverdad.edu.ph, @student.laverdad.edu.ph, or a listed test account');
-      }
-    }
-    const allowedRoles = [ROLE.ADMIN, ROLE.INSTRUCTOR, ROLE.STUDENT];
-    if (!allowedRoles.includes(role) && role !== ROLE.SUPERADMIN) {
-      throw new Error('Invalid role');
-    }
-    if (e === SUPERADMIN) throw new Error('Cannot change superadmin');
+    if (!window.BCDB || !BCDB.getAll) return;
     const settings = await BCDB.getAll('settings');
     let s = settings.find((x) => x.key === 'app') || settings[0];
     if (!s) s = { id: 1, key: 'app' };
@@ -100,34 +160,98 @@ const Roles = (() => {
     if (i >= 0) s.members[i] = { email: e, role };
     else s.members.push({ email: e, role });
     await BCDB.put('settings', s);
-    return s.members;
+  }
+
+  /**
+   * Assign role (Super Admin / Program Head).
+   * Cannot change student-domain users away from student.
+   * Cannot demote the built-in superadmin.
+   */
+  async function addMember(email, role, actorEmail) {
+    const e = norm(email);
+    if (!e) throw new Error('Email required');
+    if (!isAllowedEmail(e)) {
+      throw new Error('Only @laverdad.edu.ph and @student.laverdad.edu.ph are allowed');
+    }
+    if (e.endsWith('@student.laverdad.edu.ph') && role !== ROLE.STUDENT) {
+      throw new Error('@student.laverdad.edu.ph accounts are always Student');
+    }
+    const allowed = [ROLE.PROGRAM_HEAD, ROLE.INSTRUCTOR, ROLE.STUDENT, ROLE.SUPERADMIN];
+    if (!allowed.includes(role)) throw new Error('Invalid role');
+    if (e === SUPERADMIN && role !== ROLE.SUPERADMIN) {
+      throw new Error('Cannot change the primary Super Admin');
+    }
+
+    await persistLocalMember(e, role);
+
+    try {
+      if (window.TrellicaFirebase && TrellicaFirebase.setUserRole) {
+        await TrellicaFirebase.setUserRole(e, role, actorEmail || '');
+      }
+    } catch (err) {
+      console.warn('[Roles] Firebase setUserRole failed (local still saved)', err);
+    }
+
+    return getMembersMap();
   }
 
   async function removeMember(email) {
     const e = norm(email);
-    if (e === SUPERADMIN) throw new Error('Cannot remove superadmin');
+    if (e === SUPERADMIN) throw new Error('Cannot remove Super Admin');
+    if (!window.BCDB) return [];
     const settings = await BCDB.getAll('settings');
     let s = settings.find((x) => x.key === 'app') || settings[0];
     if (!s || !Array.isArray(s.members)) return [];
     s.members = s.members.filter((m) => norm(m.email) !== e);
     await BCDB.put('settings', s);
-    return s.members;
+    try {
+      if (window.TrellicaFirebase && TrellicaFirebase.setUserRole) {
+        // Reset to domain default
+        const fallback = roleOfSync(e);
+        await TrellicaFirebase.setUserRole(e, fallback || ROLE.INSTRUCTOR, '');
+      }
+    } catch (_) {}
+    return getMembersMap();
+  }
+
+  /** Ensure Firestore profile exists after login */
+  async function ensureCloudProfile(session) {
+    if (!session || !session.email) return;
+    const e = norm(session.email);
+    if (!isAllowedEmail(e)) return;
+    const role = session.role || (await roleOf(e));
+    try {
+      if (window.TrellicaFirebase && TrellicaFirebase.ensureUserProfile) {
+        await TrellicaFirebase.ensureUserProfile({
+          email: e,
+          role,
+          displayName: session.name || e,
+          picture: session.picture || ''
+        });
+      }
+    } catch (err) {
+      console.warn('[Roles] ensureCloudProfile', err);
+    }
   }
 
   return {
     SUPERADMIN,
     ROLE,
-    EXTRA_ALLOWED,
+    ROLE_LABELS,
     DEFAULT_DOMAINS,
     norm,
+    domainOf,
     isAllowedEmail,
     isDomainAllowed,
     roleOf,
     roleOfSync,
     isStaff,
+    canManageRoles,
+    labelOf,
     getMembersMap,
     addMember,
-    removeMember
+    removeMember,
+    ensureCloudProfile
   };
 })();
 window.Roles = Roles;

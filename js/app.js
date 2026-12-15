@@ -322,7 +322,7 @@ const App = (() => {
         btn.style.display = (r === 'student') ? '' : 'none';
       } else {
         btn.style.display = '';
-        if (r === 'adminpanel') btn.style.display = role === 'superadmin' ? '' : 'none';
+        if (r === 'adminpanel') btn.style.display = (role === 'superadmin' || role === 'program_head') ? '' : 'none';
         if (r === 'student') btn.style.display = 'none';
       }
     });
@@ -719,8 +719,8 @@ const App = (() => {
   async function renderAdminPanel(container) {
     const user = Auth.getUser ? Auth.getUser() : Auth.currentUser();
     const role = user?.role || await Roles.roleOf(user?.email);
-    if (role !== 'superadmin') {
-      container.innerHTML = '<div class="card"><p>Superadmin only.</p></div>';
+    if (!(window.Roles && Roles.canManageRoles(role)) && role !== 'superadmin') {
+      container.innerHTML = '<div class="card"><p>Super Admin or Program Head only.</p></div>';
       return;
     }
     const map = await Roles.getMembersMap();
@@ -733,9 +733,10 @@ const App = (() => {
           <div class="form-group"><label>Email</label><input id="adm-email" placeholder="name@laverdad.edu.ph"></div>
           <div class="form-group"><label>Role</label>
             <select id="adm-role">
-              <option value="admin">admin</option>
-              <option value="instructor">instructor</option>
-              <option value="student">student</option>
+              <option value="program_head">Program Head</option>
+              <option value="instructor" selected>Instructor</option>
+              <option value="student">Student</option>
+              <option value="superadmin">Super Admin</option>
             </select>
           </div>
         </div>
@@ -754,7 +755,7 @@ const App = (() => {
       </div>`;
     container.querySelector('#adm-add')?.addEventListener('click', async () => {
       try {
-        await Roles.addMember(container.querySelector('#adm-email').value, container.querySelector('#adm-role').value);
+        await Roles.addMember(container.querySelector('#adm-email').value, container.querySelector('#adm-role').value, user?.email);
         toast('Member saved', 'success');
         renderAdminPanel(container);
       } catch (e) { toast(e.message || String(e), 'error'); }

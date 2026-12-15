@@ -115,30 +115,21 @@ const Auth = (() => {
   async function resolveRole(email) {
     const e = String(email || '').toLowerCase().trim();
     if (window.Roles) {
-      if (Roles.roleOfSync) return Roles.roleOfSync(e);
-      try {
-        return await Roles.roleOf(e);
-      } catch (_) {}
+      try { return await Roles.roleOf(e); } catch (_) {
+        if (Roles.roleOfSync) return Roles.roleOfSync(e);
+      }
     }
-    if (e === 'joanepauline.maunes@laverdad.edu.ph') return 'superadmin';
-    if (e === 'maunes.pauline@gmail.com') return 'admin';
-    if (e === 'pauline.maunes@gmail.com') return 'student';
     if (e.endsWith('@student.laverdad.edu.ph')) return 'student';
+    if (e === 'joanepauline.maunes@laverdad.edu.ph') return 'superadmin';
     if (e.endsWith('@laverdad.edu.ph')) return 'instructor';
-    return 'instructor';
+    return null;
   }
 
   async function isAllowedEmail(email) {
     if (window.Roles && Roles.isAllowedEmail) return Roles.isAllowedEmail(email);
     const e = String(email || '').toLowerCase();
-    const extras = [
-      'joanepauline.maunes@laverdad.edu.ph',
-      'maunes.pauline@gmail.com',
-      'pauline.maunes@gmail.com'
-    ];
-    if (extras.includes(e)) return true;
     const d = e.split('@')[1] || '';
-    return d === 'laverdad.edu.ph' || d === 'student.laverdad.edu.ph' || d.endsWith('.laverdad.edu.ph');
+    return d === 'laverdad.edu.ph' || d === 'student.laverdad.edu.ph';
   }
 
   async function finishLogin(session) {
@@ -152,7 +143,8 @@ const Auth = (() => {
       errEl.style.color = 'var(--success, #059669)';
       errEl.textContent = 'Signed in as ' + session.email + ' (' + session.role + ')';
     }
-    if (window.toast) toast('Signed in as ' + session.email, 'success');
+    if (window.toast) toast('Signed in as ' + session.email + ' · ' + (session.role || ''), 'success');
+    try { if (window.Roles && Roles.ensureCloudProfile) await Roles.ensureCloudProfile(session); } catch (_) {}
     if (window.App && App.onLogin) await App.onLogin();
   }
 
@@ -171,7 +163,7 @@ const Auth = (() => {
     if (!(await isAllowedEmail(email))) {
       if (errEl) {
         errEl.textContent =
-          'Account not allowed: ' + email + '. Use @laverdad.edu.ph / @student.laverdad.edu.ph or a listed test account.';
+          'Account not allowed: ' + email + '. Use @laverdad.edu.ph / @student.laverdad.edu.ph Only institutional domains are accepted.';
       }
       try {
         if (window.google?.accounts?.id) google.accounts.id.disableAutoSelect();
@@ -201,9 +193,10 @@ const Auth = (() => {
         <p class="text-muted" style="font-size:13px;margin-bottom:10px;text-align:left">
           Client ID missing — demo sign-in for testing only:
         </p>
-        <button type="button" class="btn btn-primary w-full" data-demo="joanepauline.maunes@laverdad.edu.ph">Superadmin (laverdad)</button>
-        <button type="button" class="btn btn-secondary w-full" style="margin-top:8px" data-demo="maunes.pauline@gmail.com">Admin (gmail test)</button>
-        <button type="button" class="btn btn-secondary w-full" style="margin-top:8px" data-demo="pauline.maunes@gmail.com">Student (gmail test)</button>
+        <button type="button" class="btn btn-primary w-full" data-demo="joanepauline.maunes@laverdad.edu.ph">Super Admin</button>
+        <button type="button" class="btn btn-secondary w-full" style="margin-top:8px" data-demo="demo.head@laverdad.edu.ph">Program Head (demo)</button>
+        <button type="button" class="btn btn-secondary w-full" style="margin-top:8px" data-demo="demo.teacher@laverdad.edu.ph">Instructor (demo)</button>
+        <button type="button" class="btn btn-secondary w-full" style="margin-top:8px" data-demo="demo.student@student.laverdad.edu.ph">Student (demo)</button>
       `;
       host.querySelectorAll('[data-demo]').forEach((btn) => {
         btn.addEventListener('click', () => demoLogin(btn.dataset.demo));
