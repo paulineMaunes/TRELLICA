@@ -196,7 +196,8 @@ const Auth = (() => {
         <button type="button" class="btn btn-primary w-full" data-demo="joanepauline.maunes@laverdad.edu.ph">Super Admin</button>
         <button type="button" class="btn btn-secondary w-full" style="margin-top:8px" data-demo="demo.head@laverdad.edu.ph">Program Head (demo)</button>
         <button type="button" class="btn btn-secondary w-full" style="margin-top:8px" data-demo="demo.teacher@laverdad.edu.ph">Instructor (demo)</button>
-        <button type="button" class="btn btn-secondary w-full" style="margin-top:8px" data-demo="demo.student@student.laverdad.edu.ph">Student (demo)</button>
+        <button type="button" class="btn btn-secondary w-full" style="margin-top:8px" data-demo="demo.student@student.laverdad.edu.ph">Student (demo school)</button>
+        <button type="button" class="btn btn-secondary w-full" style="margin-top:8px" data-demo="maunes.pauline@gmail.com">Student test (gmail)</button>
       `;
       host.querySelectorAll('[data-demo]').forEach((btn) => {
         btn.addEventListener('click', () => demoLogin(btn.dataset.demo));

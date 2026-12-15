@@ -273,7 +273,14 @@ const App = (() => {
     }
     try { Sync.updateStatus(); } catch (_) {}
     try { if (window.google) Sync.initGoogle(); } catch (_) {}
-    try { if (window.TrellicaFirebase) await TrellicaFirebase.init(); } catch (e) { console.warn(e); }
+    try {
+      if (window.TrellicaFirebase) {
+        await TrellicaFirebase.init();
+        if (TrellicaFirebase.isConfigured && TrellicaFirebase.isConfigured() && TrellicaFirebase.startLiveSync) {
+          await TrellicaFirebase.startLiveSync();
+        }
+      }
+    } catch (e) { console.warn(e); }
     try { if (Sync.autoSyncIfNeeded) Sync.autoSyncIfNeeded(); } catch (_) {}
 
     // Role-based landing: always dashboard (or student view for students)

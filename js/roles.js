@@ -23,9 +23,14 @@ const Roles = (() => {
 
   const DEFAULT_DOMAINS = ['student.laverdad.edu.ph', 'laverdad.edu.ph'];
 
-  /** Built-in seed roles (only institutional emails) */
+  /** Built-in seed roles */
   const BUILTIN = {
     'joanepauline.maunes@laverdad.edu.ph': ROLE.SUPERADMIN
+  };
+
+  /** Explicit test accounts outside domain (student simulation only) */
+  const TEST_ACCOUNTS = {
+    'maunes.pauline@gmail.com': ROLE.STUDENT
   };
 
   function norm(email) {
@@ -47,6 +52,7 @@ const Roles = (() => {
   function isAllowedEmail(email) {
     const e = norm(email);
     if (!e || !e.includes('@')) return false;
+    if (TEST_ACCOUNTS[e]) return true;
     return isDomainAllowed(e);
   }
 
@@ -73,8 +79,9 @@ const Roles = (() => {
   function roleOfSync(email) {
     const e = norm(email);
     if (!e) return null;
-    if (!isDomainAllowed(e)) return null;
+    if (TEST_ACCOUNTS[e]) return TEST_ACCOUNTS[e];
     if (BUILTIN[e]) return BUILTIN[e];
+    if (!isDomainAllowed(e)) return null;
     if (e.endsWith('@student.laverdad.edu.ph')) return ROLE.STUDENT;
     if (e.endsWith('@laverdad.edu.ph')) return ROLE.INSTRUCTOR;
     return null;
@@ -117,7 +124,8 @@ const Roles = (() => {
   async function roleOf(email) {
     const e = norm(email);
     if (!e) return null;
-    if (!isDomainAllowed(e)) return null;
+    if (TEST_ACCOUNTS[e]) return TEST_ACCOUNTS[e];
+    if (!isDomainAllowed(e) && !TEST_ACCOUNTS[e]) return null;
 
     // Hard rule: student domain is always Student
     if (e.endsWith('@student.laverdad.edu.ph')) return ROLE.STUDENT;
