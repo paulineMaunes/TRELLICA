@@ -965,17 +965,10 @@ html[data-theme="dark"] #sidebar.collapsed .brand img.logo-collapsed.logo-dark {
 .cal-cell-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  margin-bottom: 2px;
+  justify-content: flex-end;
+  margin-bottom: 4px;
 }
-.cal-dow-mini {
-  font-size: 9px;
-  font-weight: 700;
-  text-transform: uppercase;
-  color: var(--text-muted);
-  letter-spacing: 0.03em;
-}
+.cal-dow-mini { display: none !important; }
 .cal-daynum {
   font-size: 12px;
   font-weight: 700;
@@ -1059,3 +1052,38 @@ html[data-theme="dark"] #sidebar.collapsed .brand img.logo-collapsed.logo-dark {
 }
 .stu-tab-body { min-height: 200px; }
 body.role-student .sidebar .nav-btn[data-route="student"] { display: flex !important; }
+
+/* Account menu popover — fixed, never in sidebar flow */
+.user-menu-pop {
+  display: none;
+  position: fixed;
+  z-index: 4000;
+  min-width: 200px;
+  max-width: 260px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 12px 40px rgba(15, 23, 42, 0.18);
+  padding: 6px;
+}
+.user-menu-pop.open { display: block; }
+.user-menu-pop button {
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  padding: 10px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  display: block;
+}
+.user-menu-pop button:hover {
+  background: var(--header);
+  color: var(--brand);
+}
+.user-chip { position: relative; cursor: pointer; }
+#sidebar .nav { flex: 1 1 auto; min-height: 120px; }
+#sidebar.collapsed .nav-btn .icon { display: inline-block; }

@@ -224,7 +224,6 @@ const CalendarModule = (() => {
               <div class="cal-cell ${inMonth ? 'in-month' : 'out-month'} ${isToday ? 'today' : ''}"
                    role="gridcell" data-date="${ds}" data-dow="${wd}" title="${wd}, ${ds}">
                 <div class="cal-cell-head">
-                  <span class="cal-dow-mini">${wd}</span>
                   <span class="cal-daynum ${isToday ? 'badge' : ''}">${d.getDate()}</span>
                 </div>
                 <div class="cal-events">

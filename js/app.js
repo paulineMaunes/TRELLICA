@@ -152,6 +152,7 @@ const App = (() => {
   }
 
   function showApp() {
+    document.getElementById('sidebar')?.classList.remove('collapsed');
     document.getElementById('login-screen').classList.add('hidden');
     const shell = document.getElementById('app-shell');
     if (shell) { shell.classList.remove('hidden'); shell.style.display = 'contents'; }
@@ -187,37 +188,40 @@ const App = (() => {
     window.addEventListener('load', () => setTimeout(() => Auth.initGoogleButton(), 400));
 
     
-    // Avatar account popover (settings hidden until click)
+    // Avatar account popover — portaled to body so it never breaks sidebar layout
     const chip = document.getElementById('user-chip');
-    const pop = document.getElementById('user-menu-pop');
+    let pop = document.getElementById('user-menu-pop');
+    if (pop && pop.parentElement !== document.body) {
+      document.body.appendChild(pop);
+    }
     function placeUserMenu() {
       if (!chip || !pop) return;
       const r = chip.getBoundingClientRect();
       pop.style.position = 'fixed';
-      pop.style.left = Math.max(8, r.left) + 'px';
-      pop.style.bottom = Math.max(8, window.innerHeight - r.top + 8) + 'px';
+      pop.style.left = Math.min(window.innerWidth - 220, Math.max(8, r.left)) + 'px';
+      pop.style.bottom = Math.max(8, window.innerHeight - r.top + 6) + 'px';
       pop.style.top = 'auto';
       pop.style.right = 'auto';
-      pop.style.zIndex = '3000';
+      pop.style.zIndex = '5000';
     }
     chip?.addEventListener('click', (e) => {
       e.stopPropagation();
-      const open = !pop?.classList.contains('open');
+      if (!pop) return;
+      const open = !pop.classList.contains('open');
       document.querySelectorAll('.user-menu-pop.open').forEach((x) => x.classList.remove('open'));
       if (open) {
         placeUserMenu();
         pop.classList.add('open');
-      } else {
-        pop?.classList.remove('open');
       }
     });
     pop?.addEventListener('click', (e) => {
       e.stopPropagation();
-      // auto-hide after any action button
       if (e.target.closest('button')) pop.classList.remove('open');
     });
     document.addEventListener('click', () => pop?.classList.remove('open'));
-    window.addEventListener('resize', () => { if (pop?.classList.contains('open')) placeUserMenu(); });
+    window.addEventListener('resize', () => {
+      if (pop?.classList.contains('open')) placeUserMenu();
+    });
     pop?.querySelector('[data-route-nav="sync"]')?.addEventListener('click', () => {
       pop.classList.remove('open');
       navigate('sync');
